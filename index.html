@@ -52,6 +52,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 
 #check{justify-content:flex-start;overflow:auto}
 #check h2{font-family:Pop;font-size:28px;margin-top:10px}
+.hear{display:block;width:100%;max-width:34em;margin:10px auto 0;white-space:normal}
 #result{margin:18px 0;white-space:pre-line}
 </style>
 </head>
@@ -125,13 +126,28 @@ function jsonp(url, ms = 8000) {
   });
 }
 const norm = t => t.toLowerCase().replace(/\bpart\b/g, "pt").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
-const BAD = /karaoke|tribute|instrumental|cover|remix|\blive\b|made famous|sped up|slowed|8d/i;
+const BAD = /karaoke|tribute|instrumental|cover|remix|\blive\b|made famous|sped up|slowed|8d|bootleg|acoustic|akustik|unplugged|orchest|session|nightcore/i;
+// Songs, die bei Deezer und Apple unter einem anderen Hauptkünstler stehen als auf der Karte
+const ALSO = {
+  "Blaues Licht": ["RAF Camora"],
+  "Nachts wach": ["Miksu", "Macloud"],
+  "Flasche Luft": ["Longus Mongus", "Monk", "Dead Dawg"]
+};
+const core = t => norm(t.replace(/[(\[](feat|ft|with|mit)\b.*?[)\]]/gi, ""));
 
 function pick(list, artist, title) {
-  const a = norm(artist.replace(/^the /i, "")), t = norm(title);
-  const hits = list.filter(x => x.url && norm(x.artist + x.title).includes(a) && norm(x.title).includes(t));
-  return (hits.find(x => !BAD.test(x.title + " " + x.album)) || hits[0]);
+  const names = [artist, ...(ALSO[title] || [])].map(n => norm(n.replace(/^the /i, ""))), t = norm(title);
+  const hits = list.filter(x => x.url && names.some(n => norm(x.artist + x.title).includes(n)) && norm(x.title).includes(t));
+  const clean = hits.filter(x => !BAD.test(x.title + " " + x.album));
+  // Am liebsten der exakte Titel, damit keine Neuauflage mit Zusatz läuft
+  return clean.find(x => core(x.title) === t) || clean[0] || hits[0];
 }
+const SOURCES = [
+  async q => ((await jsonp("https://api.deezer.com/search?output=jsonp&limit=50&q=" + q)).data || [])
+    .map(x => ({ id: x.id, url: x.preview, artist: x.artist.name, title: x.title, album: x.album.title })),
+  async q => ((await jsonp("https://itunes.apple.com/search?country=DE&media=music&entity=song&limit=50&term=" + q)).results || [])
+    .map(x => ({ url: x.previewUrl, artist: x.artistName, title: x.trackName, album: x.collectionName || "" }))
+];
 async function findSong([artist, title, , file]) {
   // Eigener Song: liegt als Datei neben der index.html
   if (file) {
@@ -140,17 +156,14 @@ async function findSong([artist, title, , file]) {
     return { url: file };
   }
   let netError = null;
-  const q = encodeURIComponent(artist + " " + title);
-  try {
-    const d = await jsonp("https://api.deezer.com/search?output=jsonp&limit=25&q=" + q);
-    const u = pick((d.data || []).map(x => ({ id: x.id, url: x.preview, artist: x.artist.name, title: x.title, album: x.album.title })), artist, title);
-    if (u) return u;
-  } catch (e) { netError = e; }
-  try {
-    const d = await jsonp("https://itunes.apple.com/search?country=DE&media=music&entity=song&limit=25&term=" + q);
-    const u = pick((d.results || []).map(x => ({ url: x.previewUrl, artist: x.artistName, title: x.trackName, album: x.collectionName || "" })), artist, title);
-    if (u) return u;
-  } catch (e) { netError = e; }
+  for (const source of SOURCES) {
+    for (const name of [artist, ...(ALSO[title] || [])]) {
+      try {
+        const u = pick(await source(encodeURIComponent(name + " " + title)), artist, title);
+        if (u) return u;
+      } catch (e) { netError = e; }
+    }
+  }
   throw netError || new Error("Nicht gefunden");
 }
 
@@ -292,17 +305,23 @@ $("toCheck").onclick = async () => {
     const [artist, title, year] = SONGS[i], name = `Karte ${i + 1}: ${artist}, ${title}`;
     $("result").textContent = `${i + 1} von ${SONGS.length} …`;
     try {
-      const hint = await yearHint(await findSong(SONGS[i]), year);
-      if (hint) years.push(`${name} (Karte ${year}, ${hint})`);
+      const hit = await findSong(SONGS[i]), hint = await yearHint(hit, year);
+      if (hint) years.push({ text: `${name} (Karte ${year}, ${hint}). Gefunden: ${hit.title}, Album ${hit.album}`, url: hit.url });
     } catch (e) { missing.push(`${name} (${SONGS[i][3] && e.message === "Nicht gefunden" ? "Datei " + SONGS[i][3] + " fehlt noch" : e.message})`); }
     if (me !== checking) return;
     await sleep(200);
   }
   $("result").textContent = `${SONGS.length - missing.length} von ${SONGS.length} gefunden.`
     + (missing.length ? "\n\nFehlt:\n" + missing.join("\n") : "")
-    + (years.length ? "\n\nJahr ansehen:\n" + years.join("\n") : "\n\nKeine auffälligen Jahre.");
+    + (years.length ? "\n\nJahr ansehen, antippen zum Anhören:" : "\n\nKeine auffälligen Jahre.");
+  for (const y of years) {
+    const b = document.createElement("button");
+    b.className = "line hear"; b.textContent = y.text;
+    b.onclick = () => { if (audio.src === y.url && !audio.paused) audio.pause(); else { audio.src = y.url; audio.play().catch(() => {}); } };
+    $("result").append(b);
+  }
 };
-$("back").onclick = () => { checking++; show("start"); };
+$("back").onclick = () => { checking++; audio.pause(); show("start"); };
 </script>
 </body>
 </html>
