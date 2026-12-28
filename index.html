@@ -28,9 +28,10 @@ button.big:active{transform:scale(.97)}
 button.line{border:2px solid #3a478f;border-radius:16px;padding:13px 22px;min-height:50px}
 a.line{display:inline-block;border:2px solid #3a478f;border-radius:16px;padding:13px 22px;margin-top:18px;color:inherit;text-decoration:none}
 [hidden]{display:none!important}
-button.text{color:var(--dim);padding:14px;text-decoration:underline;text-underline-offset:4px}
 button:focus-visible{outline:3px solid #fff;outline-offset:3px}
-#start .text{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 14px)}
+.credit{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 18px);font-size:13px;color:var(--dim)}
+/* Unsichtbar unten rechts: dreimal schnell tippen öffnet die Songprüfung */
+#toCheck{position:absolute;right:0;bottom:0;width:96px;height:calc(env(safe-area-inset-bottom) + 96px);opacity:0;cursor:default}
 
 #scan{padding:0}
 #scan video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -52,7 +53,6 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 
 #check{justify-content:flex-start;overflow:auto}
 #check h2{font-family:Pop;font-size:28px;margin-top:10px}
-.hear{display:block;width:100%;max-width:34em;margin:10px auto 0;white-space:normal}
 #result{margin:18px 0;white-space:pre-line}
 </style>
 </head>
@@ -62,7 +62,8 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
   <h1>Rapster</h1>
   <p class="sub">Karte scannen, Handy umdrehen, Song hören, Jahr schätzen.</p>
   <button class="big" id="go">Start</button>
-  <button class="text" id="toCheck">Songs prüfen</button>
+  <p class="credit">Hörproben von Deezer</p>
+  <button id="toCheck" aria-label="Songs prüfen" tabindex="-1"></button>
 </section>
 
 <section id="scan" class="screen">
@@ -89,7 +90,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 
 <section id="check" class="screen">
   <h2>Songs prüfen</h2>
-  <p class="sub">Sucht jeden Song einmal. Zeigt fehlende Songs und auffällige Jahre. Achtung, verrät Lösungen.</p>
+  <p class="sub">Sucht jeden Song einmal. Fehlende werden mit Namen gezeigt.</p>
   <p id="result" role="status"></p>
   <button class="line" id="back">Zurück</button>
 </section>
@@ -142,12 +143,15 @@ function pick(list, artist, title) {
   // Am liebsten der exakte Titel, damit keine Neuauflage mit Zusatz läuft
   return clean.find(x => core(x.title) === t) || clean[0] || hits[0];
 }
-const SOURCES = [
-  async q => ((await jsonp("https://api.deezer.com/search?output=jsonp&limit=50&q=" + q)).data || [])
-    .map(x => ({ id: x.id, url: x.preview, artist: x.artist.name, title: x.title, album: x.album.title })),
-  async q => ((await jsonp("https://itunes.apple.com/search?country=DE&media=music&entity=song&limit=50&term=" + q)).results || [])
-    .map(x => ({ url: x.previewUrl, artist: x.artistName, title: x.trackName, album: x.collectionName || "" }))
-];
+async function deezer(q) {
+  for (let i = 0; ; i++) {
+    const d = await jsonp("https://api.deezer.com/search?output=jsonp&limit=50&q=" + encodeURIComponent(q));
+    if (!d.error) return (d.data || []).map(x => ({ url: x.preview, artist: x.artist.name, title: x.title, album: x.album.title }));
+    // Deezer erlaubt nur 50 Anfragen in 5 Sekunden: kurz warten, dann noch einmal
+    if (i === 3) throw new Error("Deezer ausgelastet");
+    await sleep(2000);
+  }
+}
 async function findSong([artist, title, , file]) {
   // Eigener Song: liegt als Datei neben der index.html
   if (file) {
@@ -156,13 +160,13 @@ async function findSong([artist, title, , file]) {
     return { url: file };
   }
   let netError = null;
-  for (const source of SOURCES) {
-    for (const name of [artist, ...(ALSO[title] || [])]) {
-      try {
-        const u = pick(await source(encodeURIComponent(name + " " + title)), artist, title);
-        if (u) return u;
-      } catch (e) { netError = e; }
-    }
+  const names = [artist, ...(ALSO[title] || [])];
+  // Erst die normale Suche, dann gezielt nach Interpret und Titel
+  for (const q of [...names.map(n => `${n} ${title}`), ...names.map(n => `artist:"${n}" track:"${title}"`)]) {
+    try {
+      const u = pick(await deezer(q), artist, title);
+      if (u) return u;
+    } catch (e) { netError = e; }
   }
   throw netError || new Error("Nicht gefunden");
 }
@@ -288,40 +292,28 @@ $("toggle").onclick = () => audio.paused ? start() : audio.pause();
 $("again").onclick = () => { audio.currentTime = 0; start(); };
 
 /* ---------- Prüfung vor dem Spielen ---------- */
-let checking = 0;
-// Deezer nennt bei alten Songs oft das Jahr einer Neuauflage. Ein früheres Jahr ist immer verdächtig, ein späteres nur bei neueren Songs.
-async function yearHint(hit, year) {
-  if (!hit.id) return "";
-  try {
-    const d = await jsonp("https://api.deezer.com/track/" + hit.id + "?output=jsonp");
-    const y = parseInt(d.release_date, 10);
-    return y && (y < year || (year >= 2010 && y > year)) ? `Deezer sagt ${y}` : "";
-  } catch (e) { return ""; }
-}
-$("toCheck").onclick = async () => {
-  const me = ++checking, missing = [], years = [];
+let checking = 0, taps = 0, tapTimer;
+$("toCheck").onclick = () => {
+  clearTimeout(tapTimer);
+  tapTimer = setTimeout(() => { taps = 0; }, 700);
+  if (++taps === 3) { taps = 0; checkSongs(); }
+};
+async function checkSongs() {
+  const me = ++checking, missing = [];
   show("check");
   for (let i = 0; i < SONGS.length; i++) {
-    const [artist, title, year] = SONGS[i], name = `Karte ${i + 1}: ${artist}, ${title}`;
+    const [artist, title, , file] = SONGS[i];
     $("result").textContent = `${i + 1} von ${SONGS.length} …`;
-    try {
-      const hit = await findSong(SONGS[i]), hint = await yearHint(hit, year);
-      if (hint) years.push({ text: `${name} (Karte ${year}, ${hint}). Gefunden: ${hit.title}, Album ${hit.album}`, url: hit.url });
-    } catch (e) { missing.push(`${name} (${SONGS[i][3] && e.message === "Nicht gefunden" ? "Datei " + SONGS[i][3] + " fehlt noch" : e.message})`); }
+    try { await findSong(SONGS[i]); }
+    catch (e) { missing.push(`Karte ${i + 1}: ${artist}, ${title} (${file ? "Datei " + file + " fehlt noch" : e.message})`); }
     if (me !== checking) return;
-    await sleep(200);
+    await sleep(120);
   }
-  $("result").textContent = `${SONGS.length - missing.length} von ${SONGS.length} gefunden.`
-    + (missing.length ? "\n\nFehlt:\n" + missing.join("\n") : "")
-    + (years.length ? "\n\nJahr ansehen, antippen zum Anhören:" : "\n\nKeine auffälligen Jahre.");
-  for (const y of years) {
-    const b = document.createElement("button");
-    b.className = "line hear"; b.textContent = y.text;
-    b.onclick = () => { if (audio.src === y.url && !audio.paused) audio.pause(); else { audio.src = y.url; audio.play().catch(() => {}); } };
-    $("result").append(b);
-  }
-};
-$("back").onclick = () => { checking++; audio.pause(); show("start"); };
+  $("result").textContent = missing.length
+    ? `${SONGS.length - missing.length} von ${SONGS.length} Songs sind da.\n\nFehlt:\n${missing.join("\n")}`
+    : `Alle ${SONGS.length} Songs sind da. Viel Spaß!`;
+}
+$("back").onclick = () => { checking++; show("start"); };
 </script>
 </body>
 </html>
