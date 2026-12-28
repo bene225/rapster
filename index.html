@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Rapster</title>
+<meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Rapster">
@@ -28,6 +29,7 @@ button.big:active{transform:scale(.97)}
 button.line{border:2px solid #3a478f;border-radius:16px;padding:13px 22px;min-height:50px}
 a.line{display:inline-block;border:2px solid #3a478f;border-radius:16px;padding:13px 22px;margin-top:18px;color:inherit;text-decoration:none}
 [hidden]{display:none!important}
+button.text{color:var(--dim);padding:14px;text-decoration:underline;text-underline-offset:4px}
 button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .credit{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 18px);font-size:13px;color:var(--dim)}
 /* Unsichtbar unten rechts: dreimal schnell tippen öffnet die Songprüfung */
@@ -101,7 +103,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 "use strict";
 // Kartennummer -> [Interpret, Titel, Jahr]. Reihenfolge ist gemischt, die Nummer verrät kein Jahr.
 const SONGS = [["BHZ", "Powerade", 2022], ["Luciano", "Beautiful Girl", 2022], ["Peter Fox", "Zukunft Pink", 2022], ["Pashanim", "Airwaves", 2020], ["Kurtis Blow", "The Breaks", 1980], ["Coolio", "Gangsta's Paradise", 1995], ["Bonez MC", "Blaues Licht", 2021], ["Warren G", "Regulate", 1994], ["50 Cent", "P.I.M.P.", 2003], ["Casper", "So perfekt", 2011], ["Apache 207", "Fame", 2020], ["2Pac", "Changes", 1998], ["Samy Deluxe", "Weck mich auf", 2001], ["Doja Cat", "Paint The Town Red", 2023], ["Massive Töne", "Cruisen", 2002], ["Public Enemy", "Fight the Power", 1989], ["Pashanim", "Mittelmeer", 2024], ["Alligatoah", "Willst du", 2013], ["Kendrick Lamar", "HUMBLE.", 2017], ["Lugatti & 9ine", "Frisches auf dem Herd", 2019], ["Naughty by Nature", "O.P.P.", 1991], ["Travis Scott", "FE!N", 2023], ["Kendrick Lamar", "Not Like Us", 2024], ["Lugatti & 9ine", "Celebrate", 2022], ["N.W.A", "Straight Outta Compton", 1989], ["50 Cent", "Candy Shop", 2005], ["Wu-Tang Clan", "C.R.E.A.M.", 1993], ["Jack Harlow", "First Class", 2022], ["Eric B. & Rakim", "Paid in Full", 1987], ["Haftbefehl", "Chabos wissen wer der Babo ist", 2012], ["The Sugarhill Gang", "Rapper's Delight", 1979], ["Drake", "God's Plan", 2018], ["Nirvana", "Smells Like Teen Spirit", 1991], ["Beginner", "Liebeslied", 1998], ["Bushido", "Für immer jung", 2008], ["Die Fantastischen Vier", "Die da!?", 1992], ["Ice Cube", "It Was a Good Day", 1992], ["2Pac", "Dear Mama", 1995], ["Peter Fox", "Haus am See", 2008], ["makko", "Nachts wach", 2022], ["Bonez MC", "Fuckst mich nur ab", 2020], ["staineye & namenlos", "Fisherman", 0, "bonus.mp3"], ["Snoop Dogg", "Drop It Like It's Hot", 2004], ["OutKast", "Hey Ya!", 2003], ["Dr. Dre", "Still D.R.E.", 1999], ["Kanye West", "Gold Digger", 2005], ["Bonez MC", "Cinnamon Roll", 2023], ["Pop Smoke", "What You Know Bout Love", 2020], ["BHZ", "City Bikes", 2026], ["Marteria", "Lila Wolken", 2012], ["Fettes Brot", "Emanuela", 2005], ["Apache 207", "Roller", 2019], ["2Pac", "California Love", 1995], ["t-low", "Sehnsucht", 2022], ["Sido", "Bilder im Kopf", 2012], ["Lil Nas X", "INDUSTRY BABY", 2021], ["Jay-Z", "Empire State of Mind", 2009], ["A Tribe Called Quest", "Bonita Applebum", 1990], ["Run-DMC", "Walk This Way", 1986], ["BHZ", "Flasche Luft", 2020], ["Falco", "Rock Me Amadeus", 1985], ["Wiz Khalifa", "Black and Yellow", 2010], ["K.I.Z", "Hurra die Welt geht unter", 2015], ["Deichkind", "Bon Voyage", 2000], ["Shirin David", "Bauch Beine Po", 2024], ["Eminem", "The Real Slim Shady", 2000], ["Snoop Dogg", "Who Am I", 1993], ["Cypress Hill", "Insane in the Brain", 1993], ["Nena", "99 Luftballons", 1983], ["Sido", "Mein Block", 2004], ["Bausa", "Was du Liebe nennst", 2017], ["Nina Chuba", "Wildberry Lillet", 2022], ["Pashanim", "Sommergewitter", 2021], ["Nas", "The World Is Yours", 1994], ["Lugatti & 9ine", "Obscurité", 2021], ["Bonez MC", "Ohne mein Team", 2016], ["Cro", "Traum", 2014], ["Deichkind", "Remmidemmi", 2006], ["RAF Camora", "Palmen aus Plastik", 2016], ["Seeed", "Dickes B", 2001], ["Queen", "Bohemian Rhapsody", 1975], ["Fugees", "Killing Me Softly", 1996], ["Juju", "Vermissen", 2019], ["Lugatti & 9ine", "Korn mit nichts", 2019], ["Bill Withers", "Ain't No Sunshine", 1971], ["Drachen Barde", "Wenn der Igel kreist", 2024], ["Grandmaster Flash", "The Message", 1982], ["The Notorious B.I.G.", "Juicy", 1994], ["Eminem", "Lose Yourself", 2002], ["Mobb Deep", "Shook Ones, Pt. II", 1995], ["Trettmann", "Grauer Beton", 2017], ["50 Cent", "In Da Club", 2003], ["Max Herre", "Wolke 7", 2012], ["Eminem", "Houdini", 2024], ["Apache 207", "Komet", 2023], ["Herbert Grönemeyer", "Männer", 1984], ["Freundeskreis", "A-N-N-A", 1997], ["Zartmann", "tau mich auf", 2025], ["Pashanim", "Kleiner Prinz", 2022], ["Ski Aggu", "Friesenjung", 2023]];
-const WAIT = 5;
+const WAIT = 3; // Sekunden zum Umdrehen, sobald der Song geladen ist
 const $ = id => document.getElementById(id);
 const audio = new Audio();
 audio.preload = "auto";
@@ -113,7 +115,7 @@ function show(id) {
   document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === id));
 }
 
-/* ---------- Songsuche: erst Deezer, dann Apple ---------- */
+/* ---------- Songsuche bei Deezer ---------- */
 function jsonp(url, ms = 8000) {
   return new Promise((ok, fail) => {
     const cb = "cb" + Math.random().toString(36).slice(2);
@@ -128,7 +130,7 @@ function jsonp(url, ms = 8000) {
 }
 const norm = t => t.toLowerCase().replace(/\bpart\b/g, "pt").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
 const BAD = /karaoke|tribute|instrumental|cover|remix|\blive\b|made famous|sped up|slowed|8d|bootleg|acoustic|akustik|unplugged|orchest|session|nightcore/i;
-// Songs, die bei Deezer und Apple unter einem anderen Hauptkünstler stehen als auf der Karte
+// Songs, die bei Deezer unter einem anderen Hauptkünstler stehen als auf der Karte
 const ALSO = {
   "Blaues Licht": ["RAF Camora"],
   "Nachts wach": ["Miksu", "Macloud"],
@@ -254,8 +256,8 @@ async function playCard(song) {
   stream.getTracks().forEach(t => t.enabled = false);
   $("spot").hidden = true; $("ctrl").hidden = false;
   const ready = prepare(song, me);
-  if (!await countdown(WAIT, "Handy umdrehen", me)) return;
-  $("num").textContent = "…"; $("lead").textContent = "Song lädt";
+  $("num").textContent = "…"; $("lead").textContent = "Song lädt, Handy umdrehen";
+  show("count");
   const error = await ready;
   if (me !== run) return;
   if (error) {
@@ -266,7 +268,7 @@ async function playCard(song) {
     $("spot").hidden = !!song[3]; $("ctrl").hidden = true;
     return;
   }
-  if (!await countdown(3, "Gleich geht es los", me)) return;
+  if (!await countdown(WAIT, "Handy umdrehen", me)) return;
   show("play");
   $("status").textContent = "Welches Jahr?";
   start();
